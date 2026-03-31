@@ -1,0 +1,12 @@
+version: "2"
+sql:
+  - engine: "postgresql"
+    schema:
+      - "migrations/001_init.sql"
+    queries:
+      - "internal/repository/postgres/sqlc/queries.sql"
+    gen:
+      go:
+        package: "sqlcgen"
+        out: "internal/repository/postgres/sqlcgen"
+        sql_package: "database/sql"

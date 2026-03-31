@@ -1,0 +1,19 @@
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Build artifacts
+bin/
+*.out
+*.test
+coverage.out
+
+# Local env
+.env
+
+# Dependencies / caches
+vendor/

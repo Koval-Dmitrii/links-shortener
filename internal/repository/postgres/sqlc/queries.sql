@@ -1,0 +1,13 @@
+-- name: CreateLink :exec
+INSERT INTO links(code, original_url)
+VALUES ($1, $2);
+
+-- name: GetOriginalByCode :one
+SELECT original_url
+FROM links
+WHERE code = $1;
+
+-- name: GetCodeByOriginal :one
+SELECT code
+FROM links
+WHERE original_url = $1;

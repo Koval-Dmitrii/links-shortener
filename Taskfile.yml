@@ -1,0 +1,108 @@
+version: "3"
+
+vars:
+  LOCAL_BIN: "{{.ROOT_DIR}}/bin"
+  SQLC_BIN: "{{.LOCAL_BIN}}/sqlc"
+  GOOSE_BIN: "{{.LOCAL_BIN}}/goose"
+  MOCKGEN_BIN: "{{.LOCAL_BIN}}/mockgen"
+  GOLANGCI_LINT_BIN: "{{.LOCAL_BIN}}/golangci-lint"
+
+tasks:
+  create-bin:
+    internal: true
+    desc: Ensure local bin directory exists
+    cmds:
+      - mkdir -p "{{.LOCAL_BIN}}"
+
+  install-tools:
+    desc: Install local tools into ./bin (if missing)
+    deps: [create-bin]
+    env:
+      GOBIN: "{{.LOCAL_BIN}}"
+    cmds:
+      - test -x "{{.SQLC_BIN}}" || go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest
+      - test -x "{{.GOOSE_BIN}}" || go install github.com/pressly/goose/v3/cmd/goose@latest
+      - test -x "{{.MOCKGEN_BIN}}" || go install go.uber.org/mock/mockgen@latest
+      - test -x "{{.GOLANGCI_LINT_BIN}}" || go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+
+  generate-mocks:
+    desc: Generate mocks via go:generate
+    deps: [install-tools]
+    cmds:
+      - PATH="{{.LOCAL_BIN}}:$PATH" go generate ./...
+
+  sqlc-generate:
+    desc: Generate SQL repository code via sqlc
+    deps: [install-tools]
+    cmds:
+      - PATH="{{.LOCAL_BIN}}:$PATH" "{{.SQLC_BIN}}" generate
+
+  generate:
+    desc: Generate all code artifacts (mocks + sqlc)
+    deps: [install-tools]
+    cmds:
+      - PATH="{{.LOCAL_BIN}}:$PATH" go generate ./...
+      - PATH="{{.LOCAL_BIN}}:$PATH" "{{.SQLC_BIN}}" generate
+
+  migrate-up:
+    desc: Run goose migrations up
+    deps: [install-tools]
+    cmds:
+      - PATH="{{.LOCAL_BIN}}:$PATH" "{{.GOOSE_BIN}}" -dir ./migrations postgres "{{.POSTGRES_DSN | default `postgres://postgres:postgres@localhost:5432/links_shortener?sslmode=disable`}}" up
+
+  migrate-down:
+    desc: Rollback last goose migration
+    deps: [install-tools]
+    cmds:
+      - PATH="{{.LOCAL_BIN}}:$PATH" "{{.GOOSE_BIN}}" -dir ./migrations postgres "{{.POSTGRES_DSN | default `postgres://postgres:postgres@localhost:5432/links_shortener?sslmode=disable`}}" down
+
+  migrate-status:
+    desc: Show goose migration status
+    deps: [install-tools]
+    cmds:
+      - PATH="{{.LOCAL_BIN}}:$PATH" "{{.GOOSE_BIN}}" -dir ./migrations postgres "{{.POSTGRES_DSN | default `postgres://postgres:postgres@localhost:5432/links_shortener?sslmode=disable`}}" status
+
+  run:
+    desc: Run service locally
+    cmds:
+      - go run ./cmd/shortener
+
+  build:
+    desc: Build binary
+    cmds:
+      - mkdir -p ./bin
+      - go build -o ./bin/shortener ./cmd/shortener
+
+  test:
+    desc: Run tests
+    cmds:
+      - go test ./...
+
+  lint:
+    desc: Run linters
+    deps: [install-tools]
+    cmds:
+      - PATH="{{.LOCAL_BIN}}:$PATH" "{{.GOLANGCI_LINT_BIN}}" run ./...
+
+  ci:
+    desc: Run local CI checks
+    cmds:
+      - task generate
+      - task test
+      - task lint
+      - task build
+
+  docker-build:
+    desc: Build docker image
+    cmds:
+      - docker build -f deploy/docker/Dockerfile -t links-shortener:local .
+
+  docker-up:
+    desc: Run app + postgres in docker-compose
+    cmds:
+      - SHORTENER_PORT={{.SHORTENER_PORT | default "18080"}} POSTGRES_PORT={{.POSTGRES_PORT | default "15432"}} docker compose -f deploy/docker/docker-compose.yml up --build
+
+  docker-down:
+    desc: Stop docker-compose stack
+    cmds:
+      - SHORTENER_PORT={{.SHORTENER_PORT | default "18080"}} POSTGRES_PORT={{.POSTGRES_PORT | default "15432"}} docker compose -f deploy/docker/docker-compose.yml down -v

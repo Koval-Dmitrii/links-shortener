@@ -1,0 +1,29 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: links_shortener
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d links_shortener"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  shortener:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    environment:
+      HTTP_ADDR: ":8080"
+      BASE_URL: "http://localhost:${SHORTENER_PORT:-8080}"
+      STORAGE: "postgres"
+      POSTGRES_DSN: "${POSTGRES_DSN:-postgres://postgres:postgres@postgres:5432/links_shortener?sslmode=disable}"
+    ports:
+      - "${SHORTENER_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
