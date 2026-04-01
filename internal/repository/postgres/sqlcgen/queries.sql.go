@@ -9,9 +9,11 @@ import (
 	"context"
 )
 
-const createLink = `-- name: CreateLink :exec
+const createLink = `-- name: CreateLink :one
 INSERT INTO links(code, original_url)
 VALUES ($1, $2)
+ON CONFLICT (original_url) DO UPDATE SET original_url = EXCLUDED.original_url
+RETURNING code
 `
 
 type CreateLinkParams struct {
@@ -19,9 +21,11 @@ type CreateLinkParams struct {
 	OriginalUrl string
 }
 
-func (q *Queries) CreateLink(ctx context.Context, arg CreateLinkParams) error {
-	_, err := q.db.ExecContext(ctx, createLink, arg.Code, arg.OriginalUrl)
-	return err
+func (q *Queries) CreateLink(ctx context.Context, arg CreateLinkParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, createLink, arg.Code, arg.OriginalUrl)
+	var code string
+	err := row.Scan(&code)
+	return code, err
 }
 
 const getCodeByOriginal = `-- name: GetCodeByOriginal :one

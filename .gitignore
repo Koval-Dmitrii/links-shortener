@@ -17,3 +17,8 @@ coverage.out
 
 # Dependencies / caches
 vendor/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo

@@ -149,3 +149,55 @@ func TestHandleResolveErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestHandleRedirect(t *testing.T) {
+	t.Parallel()
+
+	handler := newTestServer(t)
+
+	// First, create a short link
+	body := []byte(`{"url":"https://example.com/redirect-test"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/shorten", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("shorten failed: %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	var shortenResp struct {
+		Code string `json:"code"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &shortenResp); err != nil {
+		t.Fatalf("decode shorten response: %v", err)
+	}
+
+	// Test redirect
+	redirectReq := httptest.NewRequest(http.MethodGet, "/"+shortenResp.Code, nil)
+	redirectRec := httptest.NewRecorder()
+	handler.ServeHTTP(redirectRec, redirectReq)
+
+	if redirectRec.Code != http.StatusFound {
+		t.Fatalf("expected 302 Found, got %d body=%s", redirectRec.Code, redirectRec.Body.String())
+	}
+
+	location := redirectRec.Header().Get("Location")
+	if location != "https://example.com/redirect-test" {
+		t.Fatalf("unexpected Location header: %s", location)
+	}
+}
+
+func TestHandleRedirectNotFound(t *testing.T) {
+	t.Parallel()
+
+	handler := newTestServer(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/nonexistent", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d body=%s", rec.Code, rec.Body.String())
+	}
+}

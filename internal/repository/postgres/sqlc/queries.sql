@@ -1,6 +1,8 @@
--- name: CreateLink :exec
+-- name: CreateLink :one
 INSERT INTO links(code, original_url)
-VALUES ($1, $2);
+VALUES ($1, $2)
+ON CONFLICT (original_url) DO UPDATE SET original_url = EXCLUDED.original_url
+RETURNING code;
 
 -- name: GetOriginalByCode :one
 SELECT original_url

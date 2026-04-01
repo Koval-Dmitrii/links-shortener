@@ -41,6 +41,7 @@ func (h *Handler) Routes() http.Handler {
 
 	mux.HandleFunc("POST /api/v1/shorten", h.handleShorten)
 	mux.HandleFunc("GET /api/v1/resolve", h.handleResolve)
+	mux.HandleFunc("GET /{code}", h.handleRedirect)
 
 	return mux
 }
@@ -88,6 +89,27 @@ func (h *Handler) handleResolve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.writeJSON(w, http.StatusOK, resolveResponse{URL: originalURL})
+}
+
+func (h *Handler) handleRedirect(w http.ResponseWriter, r *http.Request) {
+	code := strings.TrimSpace(r.PathValue("code"))
+
+	if code == "" {
+		http.NotFound(w, r)
+		return
+	}
+
+	originalURL, err := h.service.Resolve(r.Context(), code)
+	if err != nil {
+		if errors.Is(err, apperrors.ErrLinkNotFound) || errors.Is(err, apperrors.ErrInvalidCode) {
+			http.NotFound(w, r)
+			return
+		}
+		h.writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+
+	http.Redirect(w, r, originalURL, http.StatusFound)
 }
 
 func (h *Handler) writeByError(w http.ResponseWriter, err error) {

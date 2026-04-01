@@ -62,13 +62,19 @@ tasks:
     cmds:
       - PATH="{{.LOCAL_BIN}}:$PATH" "{{.GOOSE_BIN}}" -dir ./migrations postgres "{{.POSTGRES_DSN | default `postgres://postgres:postgres@localhost:5432/links_shortener?sslmode=disable`}}" status
 
-  run:
-    desc: Run service locally
+  backend-run:
+    desc: Run backend server locally (uses .env or .env.example)
     cmds:
-      - go run ./cmd/shortener
+      - |
+        if [ -f .env ]; then
+          set -a && source .env && set +a
+        elif [ -f .env.example ]; then
+          set -a && source .env.example && set +a
+        fi
+        go run ./cmd/shortener
 
-  build:
-    desc: Build binary
+  backend-build:
+    desc: Build backend binary
     cmds:
       - mkdir -p ./bin
       - go build -o ./bin/shortener ./cmd/shortener
@@ -77,6 +83,12 @@ tasks:
     desc: Run tests
     cmds:
       - go test ./...
+
+  test-integration:
+    desc: Run integration tests in Docker (PostgreSQL included)
+    cmds:
+      - docker compose -f deploy/docker/docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from integration-tests
+      - docker compose -f deploy/docker/docker-compose.test.yml down -v
 
   lint:
     desc: Run linters
@@ -90,7 +102,7 @@ tasks:
       - task generate
       - task test
       - task lint
-      - task build
+      - task backend-build
 
   docker-build:
     desc: Build docker image
@@ -106,3 +118,21 @@ tasks:
     desc: Stop docker-compose stack
     cmds:
       - SHORTENER_PORT={{.SHORTENER_PORT | default "18080"}} POSTGRES_PORT={{.POSTGRES_PORT | default "15432"}} docker compose -f deploy/docker/docker-compose.yml down -v
+
+  frontend-install:
+    desc: Install frontend dependencies
+    dir: frontend
+    cmds:
+      - npm install
+
+  frontend-dev:
+    desc: Run frontend dev server (proxies to backend on :8080)
+    dir: frontend
+    cmds:
+      - npm run dev
+
+  frontend-build:
+    desc: Build frontend for production
+    dir: frontend
+    cmds:
+      - npm run build
